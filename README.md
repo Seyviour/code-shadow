@@ -49,6 +49,7 @@ DEVICE=cuda RESULTS=results bash scripts/full_run.sh
 | `08_complementarity.py` | Fusion, noise control, disagreement, and seed comparisons |
 | `09_evaluate_downstream.py` | CodeComplex and GPTCloneBench results |
 | `10_make_tables_and_figures.py` | CSV/LaTeX tables and PDF figures |
+| `11_imagenet_transfer.py` | ImageNet 1% transfer of the full-Python SimSiam model |
 
 Each script has `--help`. Common experiment settings are near the top of the scripts.
 
@@ -66,6 +67,41 @@ Full-Python pretraining can also run separately:
 python scripts/01_prepare_data.py --full-python
 python scripts/05_pretrain_simsiam.py --data data/full_python --recipe full --seeds 0
 ```
+
+## ImageNet transfer
+
+This tests whether the full-Python SimSiam ResNet-18 (Sim-ResNet18+) transfers to
+photographs. It trains on the published SimCLR 1% ImageNet split (12,811 images,
+`1percent.txt` at revision `383d414`, checked by SHA-256) and scores all 50,000
+validation images. There are four conditions:
+
+| Condition | Backbone | Training |
+| --- | --- | --- |
+| `random-linear` | random, frozen | linear head, 90 epochs, LR 0.1 × batch/256 |
+| `shadow-linear` | Sim-ResNet18+, frozen | linear head, 90 epochs, LR 0.1 × batch/256 |
+| `random-finetune` | random | whole network, 60 epochs, LR 0.05 × batch/256 |
+| `shadow-finetune` | Sim-ResNet18+ | whole network, 60 epochs, LR 0.05 × batch/256 |
+
+All use Nesterov SGD with momentum 0.9, no weight decay, a per-step cosine
+schedule, batch size 256, BF16, random resized crops with flips for training, and
+a 224 center crop of the 256 resize for validation. Frozen backbones keep their
+BatchNorm statistics. `random-finetune` is the from-scratch reference for
+`shadow-finetune`.
+
+On an Alliance cluster with ImageNet under `/datashare/imagenet/ILSVRC2012`
+(override with `IMAGENET_DATA`):
+
+```bash
+bash scripts/cluster/imagenet.sh setup                 # virtualenv and the 1% list
+bash scripts/cluster/imagenet.sh check                 # data, list and backbone
+bash scripts/cluster/imagenet.sh submit ACCOUNT        # one 4-hour GPU job per condition
+```
+
+The backbone is read from `results/models/simsiam-full-seed0/backbone.pt`; set
+`IMAGENET_CHECKPOINT` to use another file. Each job copies the 1% training images
+and the validation set to local disk first. Results go to
+`results/imagenet/1pct/CONDITION/result.json` (top-1 and top-5) with
+`predictions.pt`; logs go to `results/imagenet/logs/`. Jobs resume from `last.pt`.
 
 ## Data and results
 
