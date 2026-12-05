@@ -1,0 +1,10 @@
+black
+torch
+torchvision
+timm
+numpy
+pillow
+pygments
+scikit-learn
+matplotlib
+transformers
